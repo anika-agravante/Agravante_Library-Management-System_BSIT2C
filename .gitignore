@@ -1,0 +1,210 @@
+#include <iostream>
+#include <vector>
+#include <string>
+#include <fstream>
+#include <sstream>
+#include <algorithm>
+using namespace std;
+
+class Book {
+public:
+    string title, author, isbn;
+    bool available = true;
+
+    Book() {}
+    Book(string t, string a, string i) : title(t), author(a), isbn(i) {}
+
+    void save(ofstream &out) {
+        out << title << "|" << author << "|" << isbn << "|" << available << "\n";
+    }
+
+    void load(const string &line) {
+        stringstream ss(line);
+        string t, a, i, avail;
+        getline(ss, t, '|');
+        getline(ss, a, '|');
+        getline(ss, i, '|');
+        getline(ss, avail, '|');
+        title = t;
+        author = a;
+        isbn = i;
+        available = (avail == "1" || avail == "true");
+    }
+};
+
+class User {
+public:
+    string id, name;
+    vector<string> borrowed;
+
+    User() {}
+    User(string i, string n) : id(i), name(n) {}
+
+    void borrow(const string &isbn) {
+        if (find(borrowed.begin(), borrowed.end(), isbn) == borrowed.end()) {
+            borrowed.push_back(isbn);
+        }
+    }
+
+    void returnBook(const string &isbn) {
+        borrowed.erase(remove(borrowed.begin(), borrowed.end(), isbn), borrowed.end());
+    }
+
+    void save(ofstream &out) const {
+        out << id << "|" << name;
+        for (const string &b : borrowed) {
+            out << "|" << b;
+        }
+        out << "\n";
+    }
+
+    void load(const string &line) {
+        borrowed.clear();
+        stringstream ss(line);
+        string segment;
+        vector<string> parts;
+
+        while (getline(ss, segment, '|')) {
+            parts.push_back(segment);
+        }
+
+        if (parts.size() >= 2) {
+            id = parts[0];
+            name = parts[1];
+            for (size_t i = 2; i < parts.size(); ++i) {
+                borrowed.push_back(parts[i]);
+            }
+        }
+    }
+
+    void displayBorrowed() const {
+        cout << id << " - " << name << " | Borrowed: ";
+        if (borrowed.empty()) {
+            cout << "None";
+        } else {
+            for (const string &b : borrowed) {
+                cout << b << " ";
+            }
+        }
+        cout << "\n";
+    }
+};
+
+class Library {
+    vector<Book> books;
+    vector<User> users;
+
+public:
+    Library() { loadData(); }
+    ~Library() { saveData(); }
+
+    void addBook(string t, string a, string i) { books.emplace_back(t, a, i); }
+    void addUser(string id, string name) { users.emplace_back(id, name); }
+
+    void borrow(string isbn, string userID) {
+        for (auto &b : books) {
+            if (b.isbn == isbn && b.available) {
+                for (auto &u : users) {
+                    if (u.id == userID) {
+                        b.available = false;
+                        u.borrow(isbn);
+                        cout << u.name << " borrowed \"" << b.title << "\"\n";
+                        return;
+                    }
+                }
+                cout << "Borrow failed: User not found.\n";
+                return;
+            }
+        }
+        cout << "Borrow failed: Book not available or not found.\n";
+    }
+
+    void returnBook(string isbn, string userID) {
+        for (auto &b : books) {
+            if (b.isbn == isbn && !b.available) {
+                for (auto &u : users) {
+                    if (u.id == userID) {
+                        b.available = true;
+                        u.returnBook(isbn);
+                        cout << u.name << " returned \"" << b.title << "\"\n";
+                        return;
+                    }
+                }
+                cout << "Return failed: User not found.\n";
+                return;
+            }
+        }
+        cout << "Return failed: Book not found or already available.\n";
+    }
+
+    void showBooks() {
+        cout << "\n=========================================== Library Books ===========================================\n";
+        for (auto &b : books)
+            cout << b.title << " by " << b.author << " | " << (b.available ? "Available" : "Borrowed") << "\n";
+    }
+
+    void showUsers() {
+        cout << "\n================================================= Users ================================================\n";
+        for (auto &u : users) {
+            u.displayBorrowed();
+        }
+    }
+
+    void saveData() {
+        ofstream bookOut("books.txt"), userOut("users.txt");
+        for (auto &b : books) b.save(bookOut);
+        for (auto &u : users) u.save(userOut);
+    }
+
+    void loadData() {
+        ifstream bookIn("books.txt"), userIn("users.txt");
+        string line;
+
+        if (bookIn.is_open()) {
+            while (getline(bookIn, line)) {
+                Book b;
+                b.load(line);
+                books.push_back(b);
+            }
+        }
+
+        if (userIn.is_open()) {
+            while (getline(userIn, line)) {
+                User u;
+                u.load(line);
+                users.push_back(u);
+            }
+        }
+    }
+};
+
+int main() {
+    Library lib;
+
+    cout << "====================================== LIBRARY MANAGEMENT SYSTEM ==========================================\n";
+
+    lib.addBook("2005", "Anikcakes Agravants", "930845-3368");
+    lib.addBook("Pahinga ka muna ah", "Chezka Babes", "930845-3370");
+    lib.addBook("Paki bigyan po kami ng time for lunch every Thursday", "Adviser?", "930845-3369");
+    lib.addBook("Pabili po!", "Earl", "930845-3371");
+    lib.addBook("May chance ba?", "Rob", "930845-3372");
+
+    lib.addUser("100", "Chezka");
+    lib.addUser("200", "Carmel");
+    lib.addUser("300", "Jus");
+    lib.addUser("400", "Jona");
+    lib.addUser("500", "Gel");
+
+    lib.borrow("930845-3368", "100");
+    lib.borrow("930845-3371", "400");
+
+    lib.showBooks();
+    lib.showUsers();
+
+    lib.borrow("930845-3368", "100"); // Attempt to borrow again
+    lib.borrow("930845-3369", "200"); // Attempt to borrow again
+
+    lib.showUsers();
+
+    return 0;
+}
